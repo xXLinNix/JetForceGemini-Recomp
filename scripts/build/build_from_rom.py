@@ -81,6 +81,47 @@ def wsl_path(path: Path) -> str:
     return "/mnt/" + path.drive[0].lower() + path.as_posix()[2:]
 
 
+WSL_SETUP_HINT = ("Install WSL2 with Ubuntu 24.04 from an Administrator PowerShell "
+                  "(wsl --install -d Ubuntu-24.04), restart Windows, open Ubuntu once, then install "
+                  "the packages listed in docs/development/rom-bootstrap.md.")
+
+
+def wsl_environment() -> dict[str, str]:
+    # wsl.exe writes its own messages as UTF-16 unless WSL_UTF8 is set.
+    return dict(os.environ, WSL_UTF8="1")
+
+
+def decode_wsl_output(data: bytes) -> str:
+    if data.startswith(b"\xff\xfe") or (len(data) >= 2 and data[1:2] == b"\x00"):
+        return data.decode("utf-16-le", errors="replace").lstrip("﻿")
+    return data.decode("utf-8", errors="replace")
+
+
+def check_wsl(distro: str | None = None, runner=subprocess.run) -> list[str]:
+    """Fail before any download if WSL cannot run a Linux distribution.
+
+    Windows ships a wsl.exe stub even when WSL is not installed; that stub
+    waits at an install prompt instead of running the generation step.
+    """
+    def query(*arguments: str):
+        try:
+            return runner(["wsl.exe", *arguments], stdin=subprocess.DEVNULL, capture_output=True,
+                          timeout=60, env=wsl_environment())
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+    status = query("--status")
+    listed = query("--list", "--quiet")
+    names = [] if listed is None or listed.returncode else [
+        name.strip() for name in decode_wsl_output(listed.stdout).splitlines() if name.strip()]
+    if not names:
+        detail = "WSL is not installed or not enabled" if status is None or status.returncode else \
+            "WSL has no Linux distribution installed"
+        raise ValueError(detail + ". " + WSL_SETUP_HINT)
+    if distro and distro.casefold() not in {name.casefold() for name in names}:
+        raise ValueError(f"WSL distribution not found: {distro}. Installed: {', '.join(names)}.")
+    return names
+
+
 def find_cmake() -> str:
     found = shutil.which("cmake")
     if found:
@@ -127,6 +168,8 @@ def main() -> int:
     for tool in ("git", "wsl"):
         if not shutil.which(tool):
             raise ValueError(f"Required tool missing: {tool}")
+    if not args.resume_native:  # Only ROM generation runs inside WSL.
+        check_wsl(args.distro)
     cache = windows_cache(ROOT, args.build_root)
     deps = (args.dependency_root or cache / "d").resolve()
     if args.resume_native:
@@ -155,8 +198,10 @@ def main() -> int:
                 attempt += 1
             log.rename(workspace / f"{name}.{attempt}.log")
         with log.open("w", encoding="utf-8", buffering=1) as stream:
-            with subprocess.Popen(command, cwd=cwd, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, text=True, errors="replace") as process:
+            # No step may wait for console input; WSL messages are logged as UTF-8.
+            with subprocess.Popen(command, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True, errors="replace",
+                                  env=wsl_environment()) as process:
                 for line in process.stdout:
                     stream.write(line)
                     # Emit only stable diagnostics; raw compiler output stays local.
