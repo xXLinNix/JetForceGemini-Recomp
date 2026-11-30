@@ -37,8 +37,14 @@ if(WIN32)
   set(input "${PROJECT_SOURCE_DIR}/src/renderer/enhanced_shadow.hlsl")
   set(outputs)
   foreach(kind IN ITEMS MaskVS MaskPS ReceiverVS ReceiverPS)
+   # RT64 compiles every vertex shader for Vulkan with -fvk-invert-y
+   # (its DXC_VS_OPTS), which build_shader_spirv_impl does not add. These
+   # shaders write D3D-convention clip space, so they need it too or the
+   # Vulkan output is mirrored vertically (RENDER-VULKAN-SHADOW-FLIP).
+   set(spirv_vertex_opts)
    if(kind MATCHES "VS$")
     set(profile vs_6_3)
+    set(spirv_vertex_opts -fvk-invert-y)
    else()
     set(profile ps_6_3)
    endif()
@@ -53,7 +59,7 @@ if(WIN32)
    endif()
    set(output "${CMAKE_CURRENT_BINARY_DIR}/generated/rt64/jfg_shadow_${name}")
    build_shader_dxil_impl(rt64 "${input}" "JfgShadow${kind}" "${output}" -E ${kind} -T ${profile})
-   build_shader_spirv_impl(rt64 "${input}" "JfgShadow${kind}" "${output}" -E ${kind} -T ${profile})
+   build_shader_spirv_impl(rt64 "${input}" "JfgShadow${kind}" "${output}" -E ${kind} -T ${profile} ${spirv_vertex_opts})
    list(APPEND outputs "${output}.dxil.c" "${output}.spirv.c")
   endforeach()
   add_custom_target(jfg_shadow_shaders DEPENDS ${outputs})

@@ -8,6 +8,7 @@ Use the [issue index](development/issues/README.md) for full reproduction, attem
 
 | Problem | Current evidence and limit |
 |---|---|
+| [Shadows float above the scene on Vulkan](development/issues/vulkan-enhanced-shadow-flip.md) | Reported November 29 on v1.5.1 with Vulkan. The Enhanced Shadows vertex shaders were built for Vulkan without RT64's Y inversion, so the shadow is drawn mirrored up the screen. A source candidate is in the working tree; it is not yet built or checked on Vulkan. Workaround: use Video > Enhancements > Shadows: Original, or the D3D12 renderer. |
 | [Widescreen pause border](development/issues/widescreen-pause-border.md) | Released in v1.5.1. Verified on PAL Map. Switching native bug fixes Off restores the gap. |
 | [White flash when selecting Juno](development/issues/juno-first-save-selection-flash.md) | Released in v1.5.1. In the USA replay, a quick confirmation now preserves the room and Juno's teleporter effect at 120 FPS. |
 | [Vela exit door flicker in the Brig](development/issues/brig-exit-door-flicker.md) | Released in v1.5.1. In the USA replay, the gold panel remained visible on the approach and while Juno stood at the locked door. |
