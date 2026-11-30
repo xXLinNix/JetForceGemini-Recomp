@@ -4,6 +4,13 @@
 /extracted/
 /assets/private/
 /corpus/private/
+*.z64
+*.n64
+*.v64
+
+# Extracted release packages and archives (may contain a player's ROM)
+/JFG-*-windows-x64/
+*.zip
 
 # External tools and cloned upstream repositories
 /tools/
