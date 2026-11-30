@@ -122,6 +122,30 @@ def check_wsl(distro: str | None = None, runner=subprocess.run) -> list[str]:
     return names
 
 
+VS2022_SETUP_HINT = ("Install Visual Studio 2022 (Build Tools or Community) with the "
+                     "'Desktop development with C++' workload. It can be installed alongside newer "
+                     "Visual Studio versions, which this build does not use.")
+
+
+def check_visual_studio_2022(runner=subprocess.run) -> str:
+    """Fail before ROM generation if CMake's Visual Studio 17 2022 generator cannot work."""
+    base = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
+    vswhere = base / "Microsoft Visual Studio/Installer/vswhere.exe"
+    if not vswhere.is_file():
+        raise ValueError("Visual Studio 2022 is not installed. " + VS2022_SETUP_HINT)
+    try:
+        found = runner([str(vswhere), "-products", "*", "-version", "[17.0,18.0)",
+                        "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                        "-property", "installationPath"],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        raise ValueError("Could not query installed Visual Studio versions. " + VS2022_SETUP_HINT) from None
+    paths = [line.strip() for line in (found.stdout or "").splitlines() if line.strip()]
+    if found.returncode or not paths:
+        raise ValueError("Visual Studio 2022 with C++ desktop tools was not found. " + VS2022_SETUP_HINT)
+    return paths[0]
+
+
 def find_cmake() -> str:
     found = shutil.which("cmake")
     if found:
@@ -165,6 +189,7 @@ def main() -> int:
     profile,logical_rom,_=identify_rom(rom.read_bytes(),normalize=True)
     require_build_admission(profile,candidate=args.candidate,play=args.play)  # Before output or profile writes.
     cmake = find_cmake()
+    check_visual_studio_2022()  # The configure step always uses the VS 2022 generator.
     for tool in ("git", "wsl"):
         if not shutil.which(tool):
             raise ValueError(f"Required tool missing: {tool}")
